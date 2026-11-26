@@ -213,7 +213,7 @@ const STAGES=['Prospectado','Abordado','Respondeu','Demo / Visita','Proposta','F
 const ST_COL=[['#a6a2a2','#04133a'],['#1cfeba','#04133a'],['#ffff00','#04133a'],['#1cfeba','#04133a'],['#ffff00','#04133a'],['#0b5d1e','#ffffff'],['#d10000','#ffffff']];
 const stTag=i=>`<span class="tag" style="background:${ST_COL[i][0]};color:${ST_COL[i][1]};font-weight:600">${STAGES[i]}</span>`;
 const KEY='radar_prospeccao_v1';
-let S={city:'Praia Grande',extra:[],leads:[],videos:{},camp:'bf',tomb:{},mu:0};
+let S={city:'Praia Grande',extra:[],leads:[],videos:{},camp:'bf',tomb:{},mu:0,metaDia:10};
 try{const r=localStorage.getItem(KEY);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 if(!S.city)S.city='Praia Grande';
 const VBASE='https://gdomingues41.github.io/mkt-geo-app/videos/';
@@ -733,18 +733,22 @@ function vClientes(){
   <div class="chips" style="margin-top:8px"><button class="chip ${(ui.sf==null||ui.sf===-1)?'on':''}" onclick="ui.sf=-1;render()">Todos</button><button class="chip ${ui.sf==='ab'?'on':''}" onclick="ui.sf='ab';render()">Abordados</button><button class="chip ${ui.sf==='resp'?'on':''}" onclick="ui.sf='resp';render()">Responderam</button>${STAGES.map((st,i)=>`<button class="chip ${ui.sf===i?'on':''}" onclick="ui.sf=${i};render()">${st}</button>`).join('')}</div>
   <div id="cl_list">${listaClientes()}</div>`;
 }
+function firstAb(l){const h=(l.hist||[]).filter(x=>x.a===LBL.m1).map(x=>x.t);return h.length?Math.min(...h):(l.stage>=1&&l.stage!==6?(l.at||0):0);}
+function abHoje(){const d0=new Date().setHours(0,0,0,0);return S.leads.filter(l=>firstAb(l)>=d0).length;}
+function editMeta(){const v=parseInt(prompt('Meta de novas abordagens por dia:',S.metaDia||10),10);if(v>0&&v<=200){S.metaDia=v;save();render();}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ui&&ui.tab==='dash')render();});
 function vDash(){
   const L=S.leads,cs=camps(),cl=c=>c.dias>0?`${c.dias} dias (${c.data})`:'é agora',hoje=Date.now(),DIA=864e5;
   const n=f=>L.filter(f).length,abord=n(l=>l.stage>=1&&l.stage!==6);
   const P=pend(),nov=P.nov,fol=P.fol,novos=L.filter(l=>l.stage===0&&waLink(l,'x')),quentes=L.filter(l=>l.stage>=2&&l.stage<=4);
   const row=l=>`<div class="lead click" onclick="openApproach('${l.id}')" style="margin-top:8px"><b>${esc(l.nome)}${l.bot?' 🤖':''}</b><span class="tag">${esc(l.nicho||'')}</span>${stTag(l.stage)}${tinfo(l)?`<span class="muted"> ${tinfo(l)}</span>`:''}${l.stage===1?`<div><button class="btn sm" style="margin-top:6px" onclick="event.stopPropagation();markResp('${l.id}')">✓ Respondeu</button></div>`:''}</div>`;
   const sec=(t,arr,vazio)=>`<div class="card"><b>${t}</b> <span class="muted">(${arr.length})</span>${arr.slice(0,6).map(row).join('')||`<div class="muted" style="margin-top:6px">${vazio}</div>`}${arr.length>6?`<div class="muted" style="margin-top:6px">+${arr.length-6} no funil</div>`:''}</div>`;
-  const meta=10,pct=Math.min(100,Math.round(abord/meta*100));
+  const meta=S.metaDia||10,hoje1=abHoje(),pct=Math.min(100,Math.round(hoje1/meta*100));
   return `<div class="stats">
     <button class="stat" onclick="goLista(-1)"><b>${L.length}</b>leads</button><button class="stat" onclick="goLista('ab')"><b>${abord}</b>abordados</button>
     <button class="stat" onclick="goLista('resp')"><b>${n(l=>l.stage>=2&&l.stage!==6)}</b>responderam</button><button class="stat" onclick="goLista(4)"><b>${n(l=>l.stage===4)}</b>propostas</button>
     <button class="stat" onclick="goLista(5)"><b>${n(l=>l.stage===5)}</b>fechados</button></div>
-  <div class="card" style="border-color:#1cfeba"><b>🎯 Meta: 10 abordagens</b> <span class="muted">${abord}/${meta}</span>
+  <div class="card" style="border-color:#1cfeba;cursor:pointer" onclick="editMeta()"><b>🎯 Meta de hoje</b> <span class="muted">${hoje1}/${meta}${hoje1>=meta?' ✓':''} · toque para editar</span>
     <div class="bar"><i style="width:${pct}%"></i></div>
     <div class="muted" style="margin-top:8px">Black Friday: ${cl(cs.bf)} · Natal: ${cl(cs.natal)}</div></div>
   <div class="row" style="margin-bottom:12px"><button class="btn pri" onclick="go('busca')">🔎 Buscar leads</button><button class="btn" onclick="go('funil')">📋 Funil</button><button class="btn" onclick="go('clientes')">👥 Clientes</button></div>
@@ -784,7 +788,7 @@ function vProdutos(){
 
 /* ---------- sincronização na nuvem (Firebase) ---------- */
 const CL={st:'load',user:null,db:null,fs:null,AU:null,auth:null,seen:{},metaSeen:'',timer:null,busy:false,unsub:null,err:'',last:0};
-const metaOf=()=>JSON.stringify({city:S.city,camp:S.camp,videos:S.videos,extra:S.extra});
+const metaOf=()=>JSON.stringify({city:S.city,camp:S.camp,videos:S.videos,extra:S.extra,metaDia:S.metaDia});
 const leadJ=l=>{const c=Object.assign({},l);delete c.u;return JSON.stringify(c);};
 function stamp(){
   let ch=false;S.tomb=S.tomb||{};const ids={};
@@ -805,12 +809,12 @@ function merge(A,R){
     if(best&&(!t||(best.u||0)>t))leads.push(best);else if(t)tomb[id]=t;
   });
   const useR=R&&(R.mu||0)>(A.mu||0),M=useR?R:A;
-  return {leads,tomb,city:M.city||A.city,camp:M.camp||A.camp,videos:M.videos||A.videos||{},extra:M.extra||A.extra||[],mu:Math.max(A.mu||0,(R&&R.mu)||0)};
+  return {leads,tomb,city:M.city||A.city,camp:M.camp||A.camp,videos:M.videos||A.videos||{},extra:M.extra||A.extra||[],metaDia:M.metaDia||A.metaDia||10,mu:Math.max(A.mu||0,(R&&R.mu)||0)};
 }
-const snapS=()=>JSON.stringify([S.leads,S.tomb,S.city,S.camp,S.videos,S.extra]);
+const snapS=()=>JSON.stringify([S.leads,S.tomb,S.city,S.camp,S.videos,S.extra,S.metaDia]);
 function applyMerged(m){
   if(!m.city)m.city='Praia Grande';
-  S.leads=m.leads;S.tomb=m.tomb;S.city=m.city;S.camp=m.camp;S.videos=m.videos;S.extra=m.extra;S.mu=m.mu;
+  S.leads=m.leads;S.tomb=m.tomb;S.city=m.city;S.camp=m.camp;S.videos=m.videos;S.extra=m.extra;S.metaDia=m.metaDia||10;S.mu=m.mu;
   CL.seen={};S.leads.forEach(l=>CL.seen[l.id]=leadJ(l));CL.metaSeen=metaOf();persist();
 }
 function needPush(m,R){
@@ -842,7 +846,7 @@ async function pushNow(){
     const m=await runTransaction(CL.db,async tx=>{
       const snap=await tx.get(ref),mm=merge(S,snap.exists()?snap.data():null),map={};
       mm.leads.forEach(l=>map[l.id]=l);
-      tx.set(ref,JSON.parse(JSON.stringify({leads:map,tomb:mm.tomb,city:mm.city,camp:mm.camp,videos:mm.videos,extra:mm.extra,mu:mm.mu}))
+      tx.set(ref,JSON.parse(JSON.stringify({leads:map,tomb:mm.tomb,city:mm.city,camp:mm.camp,videos:mm.videos,extra:mm.extra,metaDia:mm.metaDia||10,mu:mm.mu}))
         ,{});
       tx.update(ref,{updatedAt:serverTimestamp()});
       return mm;
