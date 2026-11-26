@@ -277,7 +277,7 @@ document.addEventListener('pointerdown',e=>{
   el.appendChild(sp);setTimeout(()=>sp.remove(),600);
 });
 
-const MENU=[['dash','📊','Dashboard'],['busca','🔎','Buscar leads'],['funil','📋','Funil'],['clientes','👥','Clientes'],['nichos','🎯','Nichos'],['produtos','📦','Produtos'],['dados','💾','Dados']];
+const MENU=[['dash','📊','Dashboard'],['busca','🔎','Buscar leads'],['funil','📋','Funil'],['clientes','👥','Clientes'],['result','📈','Resultados'],['nichos','🎯','Nichos'],['produtos','📦','Produtos'],['dados','💾','Dados']];
 function lastSent(l){const h=(l.hist||[]).filter(x=>x.a!=='Respondeu');return h.length?h[h.length-1].t:0;}
 function pend(){
   const L=S.leads,hoje=Date.now();
@@ -305,7 +305,7 @@ function render(){
   renderMenu();
   const cur=ui.tab==='cliente'?['👤','Cliente']:MENU.find(m=>m[0]===ui.tab)||MENU[0];
   $('#ttl').textContent=cur[2]||cur[1];
-  const views={dash:vDash,busca:vBusca,funil:vFunil,clientes:vClientes,cliente:vCliente,nichos:vNichos,produtos:vProdutos,dados:vDados};
+  const views={dash:vDash,busca:vBusca,funil:vFunil,clientes:vClientes,result:vResult,cliente:vCliente,nichos:vNichos,produtos:vProdutos,dados:vDados};
   const app=$('#app');app.innerHTML=ico((views[ui.tab]||vDash)());
   if(ui.anim){app.classList.remove('enter');void app.offsetWidth;app.classList.add('enter');ui.anim=false;}
 }
@@ -737,6 +737,27 @@ function firstAb(l){const h=(l.hist||[]).filter(x=>x.a===LBL.m1).map(x=>x.t);ret
 function abHoje(){const d0=new Date().setHours(0,0,0,0);return S.leads.filter(l=>firstAb(l)>=d0).length;}
 function editMeta(){const v=parseInt(prompt('Meta de novas abordagens por dia:',S.metaDia||10),10);if(v>0&&v<=200){S.metaDia=v;save();render();}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ui&&ui.tab==='dash')render();});
+
+function vResult(){
+  const L=S.leads,DIA=864e5,d0=new Date().setHours(0,0,0,0);
+  const ab=l=>firstAb(l)>0||(l.stage>=1&&l.stage<6);
+  const rs=l=>!!l.rt||(l.hist||[]).some(x=>x.a==='Respondeu')||(l.stage>=2&&l.stage<6);
+  const dm=l=>l.stage>=3&&l.stage<=5,pr=l=>l.stage>=4&&l.stage<=5,fe=l=>l.stage===5;
+  const A=L.filter(ab),R=A.filter(rs),D=L.filter(dm),P=L.filter(pr),F=L.filter(fe);
+  const pc=(a,b)=>b?Math.round(a/b*100)+'%':'–';
+  const fun=[['Abordados',A.length,''],['Responderam',R.length,pc(R.length,A.length)+' dos abordados'],['Demo / visita',D.length,pc(D.length,R.length)+' dos que responderam'],['Proposta',P.length,pc(P.length,R.length)+' dos que responderam'],['Fechados',F.length,pc(F.length,A.length)+' dos abordados']];
+  const dias=[];for(let i=6;i>=0;i--){const a=d0-i*DIA,b=a+DIA;dias.push([new Date(a).toLocaleDateString('pt-BR',{weekday:'short'}).replace('.',''),L.filter(l=>{const t=firstAb(l);return t>=a&&t<b;}).length]);}
+  const mx=Math.max(1,...dias.map(d=>d[1])),tot7=dias.reduce((x,d)=>x+d[1],0);
+  const by=(keyf,labf)=>{const m={};A.forEach(l=>{const k=keyf(l)||'—';(m[k]=m[k]||{a:0,r:0,f:0,l:labf(l)}).a++;if(rs(l))m[k].r++;if(fe(l))m[k].f++;});return Object.values(m).sort((x,y)=>y.a-x.a||y.r-x.r);};
+  const tab=arr=>arr.length?`<div style="margin-top:6px">${arr.map(r=>`<div class="row" style="justify-content:space-between;flex-wrap:nowrap;padding:6px 0;border-top:1px solid rgba(255,255,255,.08)"><span style="min-width:0">${esc(r.l)}</span><span class="muted" style="white-space:nowrap;margin-left:8px">${r.a} ab. · ${r.r} resp. · <b>${pc(r.r,r.a)}</b>${r.f?' · '+r.f+' fech.':''}</span></div>`).join('')}</div>`:'<div class="muted" style="margin-top:6px">Ainda sem abordagens.</div>';
+  return `<div class="card"><b>Funil geral</b>${fun.map(f=>`<div class="row" style="justify-content:space-between;flex-wrap:nowrap;padding:6px 0;border-top:1px solid rgba(255,255,255,.08)"><span>${f[0]}</span><span><b>${f[1]}</b> <span class="muted">${f[2]}</span></span></div>`).join('')}</div>
+  <div class="card"><b>Novas abordagens, últimos 7 dias</b> <span class="muted">(${tot7})</span>
+    <div style="display:flex;align-items:flex-end;gap:6px;height:70px;margin-top:10px">${dias.map(d=>`<div style="flex:1;text-align:center"><div style="height:${Math.round(d[1]/mx*50)+(d[1]?4:0)}px;background:#1cfeba;border-radius:4px 4px 0 0"></div></div>`).join('')}</div>
+    <div style="display:flex;gap:6px;margin-top:4px">${dias.map(d=>`<div class="muted" style="flex:1;text-align:center;font-size:11px">${d[1]}<br>${d[0]}</div>`).join('')}</div></div>
+  <div class="card"><b>Por nicho</b>${tab(by(l=>l.nicho,l=>l.nicho||'Sem nicho'))}</div>
+  <div class="card"><b>Por produto</b>${tab(by(l=>l.prod,l=>(prod(l.prod)||{}).nome||'Sem produto'))}</div>
+  <div class="muted" style="margin:8px 2px">A taxa de resposta é calculada sobre os leads abordados. Poucos dados ainda: use como tendência, não como regra.</div>`;
+}
 function vDash(){
   const L=S.leads,cs=camps(),cl=c=>c.dias>0?`${c.dias} dias (${c.data})`:'é agora',hoje=Date.now(),DIA=864e5;
   const n=f=>L.filter(f).length,abord=n(l=>l.stage>=1&&l.stage!==6);
